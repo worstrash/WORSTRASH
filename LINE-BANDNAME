@@ -1,0 +1,15 @@
+// LINE で直近7日に2回以上出た名前を Worker から受け取る（名前と回数だけ。発言の文は来ない）。
+// Run in a trusted scheduled execution environment; never paste secrets in chat.
+// Codex の環境では NODE_USE_ENV_PROXY=1 を付けて実行する。
+import {createHmac} from 'node:crypto';
+const url=process.env.WEEKLY_REPORT_URL,secret=process.env.WEEKLY_REPORT_SECRET;
+if(!url||!secret||secret.length<32)throw new Error('Configure WEEKLY_REPORT_URL and WEEKLY_REPORT_SECRET securely');
+const base=new URL(url);
+if(base.protocol!=='https:'||base.pathname!=='/internal/weekly-shorts'||base.username||base.password||base.search)throw new Error('Invalid report endpoint');
+const target=new URL('/internal/weekly-names',base.origin);
+const body=JSON.stringify({days:7}),timestamp=String(Date.now());
+const signature=createHmac('sha256',secret).update(timestamp+'\n'+body).digest('base64');
+const result=await fetch(target,{method:'POST',redirect:'error',signal:AbortSignal.timeout(60000),headers:{'Content-Type':'application/json','Accept':'application/json','User-Agent':'worstrash-weekly-report/1.0','x-report-timestamp':timestamp,'x-report-signature':signature},body});
+console.log('HTTP',result.status,await result.text());
+if(!result.ok)process.exitCode=1;
+
